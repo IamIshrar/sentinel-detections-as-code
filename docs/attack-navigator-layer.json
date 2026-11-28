@@ -1,0 +1,44 @@
+{
+  "name": "sentinel-detections-as-code coverage",
+  "versions": {
+    "attack": "16",
+    "navigator": "5.1.0",
+    "layer": "4.5"
+  },
+  "domain": "enterprise-attack",
+  "description": "Techniques covered by detections in this repository",
+  "gradient": {
+    "colors": [
+      "#ffffff",
+      "#66b1ff"
+    ],
+    "minValue": 0,
+    "maxValue": 3
+  },
+  "techniques": [
+    {
+      "techniqueID": "T1110.003",
+      "score": 1,
+      "comment": "Password spray from a single IP against many Entra ID accounts",
+      "enabled": true
+    },
+    {
+      "techniqueID": "T1204.004",
+      "score": 1,
+      "comment": "ClickFix - suspicious command pasted into the Windows Run dialog",
+      "enabled": true
+    },
+    {
+      "techniqueID": "T1530",
+      "score": 1,
+      "comment": "SharePoint or OneDrive mass download above the user's own baseline",
+      "enabled": true
+    },
+    {
+      "techniqueID": "T1562.008",
+      "score": 1,
+      "comment": "Azure diagnostic settings or Sentinel analytics rules deleted",
+      "enabled": true
+    }
+  ]
+}

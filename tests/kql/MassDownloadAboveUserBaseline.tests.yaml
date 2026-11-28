@@ -1,0 +1,28 @@
+rule: detections/data-leakage/MassDownloadAboveUserBaseline.yaml
+cases:
+  - name: user who downloads ~5 files an hour suddenly downloads 300
+    expect: positive
+    expect_rows: 1
+    tables:
+      OfficeActivity: |
+        union
+          (range h from 2 to 200 step 1
+           | mv-expand n = range(1, 5)
+           | extend TimeGenerated = now() - h * 1h, UserId = "bob@contoso.com", Operation = "FileDownloaded",
+                    OfficeObjectId = strcat("https://contoso.sharepoint.com/old/", h, "-", n), SourceFileName = "old.docx", ClientIP = "192.0.2.10"),
+          (range n from 1 to 300 step 1
+           | extend TimeGenerated = now(-20m), UserId = "bob@contoso.com", Operation = "FileDownloaded",
+                    OfficeObjectId = strcat("https://contoso.sharepoint.com/finance/", n), SourceFileName = strcat("file", n, ".xlsx"), ClientIP = "203.0.113.99")
+  - name: heavy user downloading their usual volume
+    expect: negative
+    expect_rows: 0
+    tables:
+      OfficeActivity: |
+        union
+          (range h from 2 to 200 step 1
+           | mv-expand n = range(1, 120)
+           | extend TimeGenerated = now() - h * 1h, UserId = "designer@contoso.com", Operation = "FileDownloaded",
+                    OfficeObjectId = strcat("x", h, "-", n), SourceFileName = "asset.psd", ClientIP = "192.0.2.10"),
+          (range n from 1 to 120 step 1
+           | extend TimeGenerated = now(-20m), UserId = "designer@contoso.com", Operation = "FileDownloaded",
+                    OfficeObjectId = strcat("y", n), SourceFileName = "asset.psd", ClientIP = "192.0.2.10")

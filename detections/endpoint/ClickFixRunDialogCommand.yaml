@@ -1,0 +1,46 @@
+id: 05b1a0ec-ce1f-4ea0-a27b-447f3c941318
+name: ClickFix - suspicious command pasted into the Windows Run dialog
+description: |
+  Detects a command typed or pasted into the Windows Run dialog (RunMRU registry key) that
+  launches a script host or downloads content. ClickFix lures trick users into pasting these
+  commands from a fake CAPTCHA or error page.
+  This is the single-table version used in this lab. The full version, which also correlates the
+  process launch, was merged into Azure/Azure-Sentinel as PR #15697.
+  False positives: administrators who run PowerShell or cmd from Win+R. Review the command line;
+  benign admin use rarely contains download or encoding keywords.
+severity: High
+status: production
+author: Syed Ishrar Ali
+version: 1.0.0
+requiredDataConnectors:
+  - connectorId: MicrosoftThreatProtection
+    dataTypes:
+      - DeviceRegistryEvents
+queryFrequency: 1h
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - Execution
+relevantTechniques:
+  - T1204.004
+query: |
+  let launchers = dynamic(["powershell", "pwsh", "mshta", "rundll32", "regsvr32", "certutil", "bitsadmin", "curl", "wget", "cmd"]);
+  let payload_markers = dynamic(["http", "https", "iex", "invoke-expression", "frombase64string", "-enc", "-encodedcommand", "downloadstring", "iwr", "invoke-webrequest"]);
+  DeviceRegistryEvents
+  | where TimeGenerated > ago(1h)
+  | where ActionType == "RegistryValueSet"
+  | where RegistryKey endswith @"\Explorer\RunMRU"
+  | where RegistryValueName != "MRUList"
+  | extend Command = tolower(RegistryValueData)
+  | where Command has_any (launchers) and Command has_any (payload_markers)
+  | project TimeGenerated, DeviceId, DeviceName, AccountName = InitiatingProcessAccountName, Command = RegistryValueData, RegistryKey
+entityMappings:
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: DeviceName
+  - entityType: Account
+    fieldMappings:
+      - identifier: Name
+        columnName: AccountName

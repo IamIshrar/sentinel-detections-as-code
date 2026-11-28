@@ -1,0 +1,59 @@
+id: 539a5599-f3ad-48ae-9d70-d5f553c3ac13
+name: SharePoint or OneDrive mass download above the user's own baseline
+description: |
+  Detects a user downloading far more SharePoint or OneDrive files in the last hour than their own
+  14-day hourly baseline (mean plus three standard deviations) and above a fixed floor. This finds
+  data theft by departing employees or by an attacker using a stolen session.
+  False positives: users syncing a new library for the first time or migrations. The fixed floor
+  and the per-user baseline keep normal heavy users quiet.
+severity: Medium
+status: production
+author: Syed Ishrar Ali
+version: 1.0.0
+requiredDataConnectors:
+  - connectorId: Office365
+    dataTypes:
+      - OfficeActivity
+queryFrequency: 1h
+queryPeriod: 14d
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - Collection
+relevantTechniques:
+  - T1530
+query: |
+  let lookback = 14d;
+  let detection_window = 1h;
+  let minimum_downloads = 50;
+  let download_operations = dynamic(["FileDownloaded", "FileSyncDownloadedFull"]);
+  let baseline = OfficeActivity
+      | where TimeGenerated between (ago(lookback) .. ago(detection_window))
+      | where Operation in (download_operations)
+      | summarize HourlyDownloads = count() by UserId, bin(TimeGenerated, 1h)
+      | summarize BaselineMean = avg(HourlyDownloads), BaselineStdev = stdev(HourlyDownloads) by UserId;
+  OfficeActivity
+  | where TimeGenerated > ago(detection_window)
+  | where Operation in (download_operations)
+  | summarize
+      Downloads = count(),
+      DistinctFiles = dcount(OfficeObjectId),
+      SampleFiles = make_set(SourceFileName, 20),
+      ClientIP = take_any(ClientIP),
+      StartTime = min(TimeGenerated),
+      EndTime = max(TimeGenerated)
+      by UserId
+  | join kind=leftouter baseline on UserId
+  | extend BaselineMean = coalesce(BaselineMean, 0.0), BaselineStdev = coalesce(BaselineStdev, 0.0)
+  | extend Threshold = BaselineMean + 3 * BaselineStdev
+  | where Downloads >= minimum_downloads and Downloads > Threshold
+  | project StartTime, EndTime, UserId, ClientIP, Downloads, DistinctFiles, BaselineMean, Threshold, SampleFiles
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: FullName
+        columnName: UserId
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: ClientIP

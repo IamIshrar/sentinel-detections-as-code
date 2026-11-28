@@ -1,0 +1,53 @@
+id: 7a0e78a8-68d1-4e31-9a2a-c3ccb3366b95
+name: Azure diagnostic settings or Sentinel analytics rules deleted
+description: |
+  Detects successful deletion of Azure diagnostic settings, Sentinel analytics rules or Sentinel
+  data connectors. Attackers remove these to stop logs reaching the SIEM or to stop alerts firing
+  before they act.
+  False positives: planned changes by the platform or SIEM team. Correlate with an approved change
+  record, and add deployment service principals to the exclusion list once reviewed.
+severity: High
+status: production
+author: Syed Ishrar Ali
+version: 1.0.0
+requiredDataConnectors:
+  - connectorId: AzureActivity
+    dataTypes:
+      - AzureActivity
+queryFrequency: 1h
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - DefenseEvasion
+relevantTechniques:
+  - T1562.008
+query: |
+  let watched_operations = dynamic([
+      "MICROSOFT.INSIGHTS/DIAGNOSTICSETTINGS/DELETE",
+      "MICROSOFT.SECURITYINSIGHTS/ALERTRULES/DELETE",
+      "MICROSOFT.SECURITYINSIGHTS/DATACONNECTORS/DELETE"
+  ]);
+  let excluded_callers = dynamic([]);
+  AzureActivity
+  | where TimeGenerated > ago(1h)
+  | where OperationNameValue in~ (watched_operations)
+  | where ActivityStatusValue in~ ("Success", "Succeeded")
+  | where Caller !in~ (excluded_callers)
+  | summarize
+      Operations = make_set(OperationNameValue, 10),
+      Resources = make_set(_ResourceId, 20),
+      DeleteCount = count(),
+      StartTime = min(TimeGenerated),
+      EndTime = max(TimeGenerated)
+      by Caller, CallerIpAddress, SubscriptionId
+  | project StartTime, EndTime, Caller, CallerIpAddress, SubscriptionId, DeleteCount, Operations, Resources
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: FullName
+        columnName: Caller
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: CallerIpAddress

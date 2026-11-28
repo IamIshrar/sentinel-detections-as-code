@@ -1,0 +1,28 @@
+rule: detections/cloud/AzureMonitoringOrDetectionDisabled.yaml
+cases:
+  - name: diagnostic setting and analytics rule deleted by the same account
+    expect: positive
+    expect_rows: 1
+    tables:
+      AzureActivity: |
+        datatable(Offset:timespan, OperationNameValue:string, ActivityStatusValue:string, Caller:string,
+                  CallerIpAddress:string, SubscriptionId:string, _ResourceId:string)
+        [
+          -20m, "MICROSOFT.INSIGHTS/DIAGNOSTICSETTINGS/DELETE", "Success", "mallory@contoso.com", "203.0.113.50", "sub-1", "/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.KeyVault/vaults/kv1",
+          -18m, "MICROSOFT.SECURITYINSIGHTS/ALERTRULES/DELETE", "Success", "mallory@contoso.com", "203.0.113.50", "sub-1", "/subscriptions/sub-1/resourceGroups/soc/providers/Microsoft.OperationalInsights/workspaces/ws"
+        ]
+        | extend TimeGenerated = now() + Offset
+        | project-away Offset
+  - name: failed delete and unrelated write are ignored
+    expect: negative
+    expect_rows: 0
+    tables:
+      AzureActivity: |
+        datatable(Offset:timespan, OperationNameValue:string, ActivityStatusValue:string, Caller:string,
+                  CallerIpAddress:string, SubscriptionId:string, _ResourceId:string)
+        [
+          -20m, "MICROSOFT.INSIGHTS/DIAGNOSTICSETTINGS/DELETE", "Failure", "mallory@contoso.com", "203.0.113.50", "sub-1", "/subscriptions/sub-1/x",
+          -10m, "MICROSOFT.INSIGHTS/DIAGNOSTICSETTINGS/WRITE", "Success", "admin@contoso.com", "192.0.2.10", "sub-1", "/subscriptions/sub-1/y"
+        ]
+        | extend TimeGenerated = now() + Offset
+        | project-away Offset
