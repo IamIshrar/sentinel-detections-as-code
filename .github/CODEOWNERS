@@ -1,0 +1,5 @@
+# Every change to detection content or the pipeline needs a review from a detection owner.
+/detections/  @IamIshrar
+/tests/       @IamIshrar
+/scripts/     @IamIshrar
+/.github/     @IamIshrar
